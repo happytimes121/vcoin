@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>vcoin demo</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin: 20px; }
+    textarea { width: 100%; height: 140px; }
+    input, button { padding: 8px; margin: 6px 0; }
+    .box { border: 1px solid #ddd; padding: 12px; margin-bottom: 12px; border-radius: 6px; }
+    pre { background:#f7f7f7; padding:10px; border-radius:6px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h1>vcoin — demo blockchain</h1>
+
+  <div class="box">
+    <h3>Create wallet</h3>
+    <button id="newWalletBtn">Create new wallet</button>
+    <pre id="walletOut">No wallet yet</pre>
+  </div>
+
+  <div class="box">
+    <h3>Create & sign transaction</h3>
+    <div>
+      <label>Your public key</label><br/>
+      <input id="pub" style="width:100%"/>
+    </div>
+    <div>
+      <label>Your private key</label><br/>
+      <input id="priv" style="width:100%"/>
+    </div>
+    <div>
+      <label>To (recipient pubkey)</label><br/>
+      <input id="to" style="width:100%"/>
+    </div>
+    <div>
+      <label>Amount</label><br/>
+      <input id="amount" type="number" value="1" />
+    </div>
+    <button id="signSend">Sign & Submit</button>
+    <pre id="txStatus">-</pre>
+  </div>
+
+  <div class="box">
+    <h3>Mine</h3>
+    <div>
+      <label>Miner address (your pubkey)</label><br/>
+      <input id="miner" style="width:100%"/>
+    </div>
+    <button id="mineBtn">Mine block</button>
+    <pre id="mineOut">-</pre>
+  </div>
+
+  <div class="box">
+    <h3>Chain</h3>
+    <button id="refreshChain">Refresh chain</button>
+    <pre id="chainOut">-</pre>
+  </div>
+
+<script>
+const apiBase = '';
+
+document.getElementById('newWalletBtn').onclick = async () => {
+  const res = await fetch(`${apiBase}/wallet/new`, { method: 'POST' });
+  const data = await res.json();
+  document.getElementById('walletOut').innerText = JSON.stringify(data, null, 2);
+  document.getElementById('pub').value = data.publicKey;
+  document.getElementById('priv').value = data.privateKey;
+  document.getElementById('miner').value = data.publicKey;
+};
+
+document.getElementById('signSend').onclick = async () => {
+  const from = document.getElementById('pub').value.trim();
+  const priv = document.getElementById('priv').value.trim();
+  const to = document.getElementById('to').value.trim();
+  const amount = Number(document.getElementById('amount').value);
+
+  if (!from || !priv || !to) {
+    alert('fill keys and recipient');
+    return;
+  }
+
+  // We sign locally using the same curve in wallet.js logic.
+  // For simplicity, call server to sign (wallet creates keys; sign here is done with same approach)
+  // But server wallet module is available via /wallet/new only. So sign on client with same algorithm would require elliptic library.
+  // To keep client minimal, request server to create and sign a tx (this is demo simplifying assumption).
+  // We'll send publicKey & privateKey to server only for the demo signing step (not safe in real life).
+  const tx = { from, to, amount, privateKey: priv, publicKey: from };
+  // send to a server endpoint that builds & signs
+  const res = await fetch('/client-sign', {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json' },
+    body: JSON.stringify(tx)
+  });
+  const result = await res.json();
+  if (result.error) {
+    document.getElementById('txStatus').innerText = JSON.stringify(result, null, 2);
+    return;
+  }
+  // submit signed tx
+  const submitRes = await fetch('/transactions/new', {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json' },
+    body: JSON.stringify(result.tx)
+  });
+  const submitResult = await submitRes.json();
+  document.getElementById('txStatus').innerText = JSON.stringify(submitResult, null, 2);
+};
+
+document.getElementById('mineBtn').onclick = async () => {
+  const miner = document.getElementById('miner').value.trim();
+  if (!miner) { alert('miner address required'); return; }
+  document.getElementById('mineOut').innerText = 'Mining... (this may take a few seconds)';
+  const res = await fetch(`/mine?address=${encodeURIComponent(miner)}`);
+  const data = await res.json();
+  document.getElementById('mineOut').innerText = JSON.stringify(data, null, 2);
+  // refresh chain
+  document.getElementById('refreshChain').click();
+};
+
+document.getElementById('refreshChain').onclick = async () => {
+  const res = await fetch('/chain');
+  const data = await res.json();
+  document.getElementById('chainOut').innerText = JSON.stringify(data, null, 2);
+};
+
+// create helper endpoint to sign on server (demo only)
+</script>
+</body>
+</html>
